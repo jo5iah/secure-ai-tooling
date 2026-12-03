@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoSAI Risk Map · Risk and Control Explorer</title>
+<style>
+:root {
+  --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1f; --mute: #6b6b70; --line: #d9d9de; --soft: #ececef;
+  --I: #6a43a8; --R: #c26a11; --C: #2e62b5; --K: #1f8273; --O: #6a43a8;
+  --wire: #9a9aa3; --hot: #1d1d1f;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17171a; --panel: #1f1f23; --ink: #ececef; --mute: #9a9aa3; --line: #34343a; --soft: #2a2a2f;
+    --I: #a585dc; --R: #e39444; --C: #6f9be6; --K: #4fb7a6; --O: #a585dc;
+    --wire: #6b6b72; --hot: #ececef;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg);
+  display: grid; grid-template-rows: auto 1fr; grid-template-columns: 1fr 420px; }
+header { grid-column: 1 / -1; display: flex; gap: 14px; align-items: center; padding: 8px 14px;
+  border-bottom: 1px solid var(--line); background: var(--panel); }
+header h1 { font-size: 14px; margin: 0; font-weight: 600; white-space: nowrap; }
+header input { flex: 0 1 280px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--bg); color: var(--ink); font: inherit; }
+header button { font: inherit; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--panel); color: var(--ink); cursor: pointer; }
+header button:disabled { opacity: .4; cursor: default; }
+#crumb { color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+#crumb b { color: var(--ink); }
+#stage { overflow: auto; position: relative; }
+#inner { position: relative; min-height: 100%; padding: 0 16px 40px; }
+#wires { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+#wires path { fill: none; }
+#cols { position: relative; display: grid; grid-template-columns: minmax(120px, .65fr) minmax(160px, 1fr) minmax(190px, 1.25fr) minmax(160px, 1fr) minmax(120px, .65fr); column-gap: 88px; }
+.colhead { position: sticky; top: 0; z-index: 3; background: var(--bg); padding: 12px 0 8px; }
+.colhead h2 { white-space: nowrap; margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--tc); }
+.colhead .sub { color: var(--mute); font-size: 11.5px; }
+.colhead .verb { position: absolute; left: calc(100% + 44px); transform: translateX(-50%); top: 13px; white-space: nowrap;
+  font-size: 11px; color: var(--mute); font-style: italic; }
+.col[data-t=I] { --tc: var(--I); } .col[data-t=R] { --tc: var(--R); } .col[data-t=C] { --tc: var(--C); }
+.col[data-t=K] { --tc: var(--K); } .col[data-t=O] { --tc: var(--O); }
+.grp { position: relative; z-index: 1; margin: 0 0 10px; border: 1px solid var(--line); border-left: 4px solid var(--tc);
+  border-radius: 6px; background: var(--panel); }
+.gh { padding: 6px 8px; cursor: pointer; display: flex; gap: 6px; align-items: baseline; user-select: none; }
+.gh .tt { flex: 1; font-weight: 600; font-size: 12px; }
+.gh .ct { color: var(--mute); font-size: 11px; white-space: nowrap; }
+.gh .tw { color: var(--mute); width: 10px; }
+.focus .gh { cursor: default; }
+.focus .gh .tw { display: none; }
+.items { border-top: 1px solid var(--soft); padding: 3px 0; }
+.it { display: flex; gap: 6px; align-items: baseline; padding: 2px 8px; cursor: pointer; font-size: 12px; }
+.it:hover { background: var(--soft); }
+.it .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.it.d { opacity: .55; }
+.it.self { background: var(--tc); color: #fff; opacity: 1; }
+.it.self .tag { color: #fff; border-color: #fff; }
+.it.hit .nm { text-decoration: underline; text-decoration-color: var(--tc); text-decoration-thickness: 2px; }
+.it.none .nm { color: var(--mute); font-style: italic; }
+.tag { font: 600 8.5px/1 ui-monospace, monospace; padding: 2px 3px; border-radius: 3px; border: 1px solid var(--mute);
+  color: var(--mute); white-space: nowrap; text-transform: uppercase; }
+aside { grid-row: 2; grid-column: 2; overflow: auto; border-left: 1px solid var(--line); background: var(--panel); padding: 14px 18px 40px; }
+aside h3 { margin: 0 0 4px; font-size: 16px; }
+aside h4 { margin: 16px 0 5px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--mute); }
+aside p { margin: 4px 0; }
+aside ul, aside ol { margin: 4px 0; padding-left: 18px; }
+aside code { font-family: ui-monospace, monospace; font-size: 11.5px; }
+aside a { color: var(--C); }
+a.xref { cursor: pointer; text-decoration: underline dotted; }
+.kind { font-size: 11px; color: var(--mute); text-transform: uppercase; letter-spacing: .06em; }
+.kind code { text-transform: none; letter-spacing: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { display: inline-flex; gap: 4px; align-items: baseline; padding: 2px 7px; border-radius: 10px; font-size: 11.5px;
+  border: 1px solid var(--line); cursor: pointer; text-decoration: none; color: var(--ink); background: var(--bg); }
+.chip:hover { border-color: var(--ink); }
+.chip.t-I { border-left: 3px solid var(--I); } .chip.t-R { border-left: 3px solid var(--R); }
+.chip.t-C { border-left: 3px solid var(--C); } .chip.t-K { border-left: 3px solid var(--K); }
+.chip.t-O { border-left: 3px solid var(--O); }
+.meta { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; font-size: 12px; margin: 6px 0; }
+.meta dt { color: var(--mute); }
+.meta dd { margin: 0; }
+.note { color: var(--mute); font-size: 12px; }
+.flow { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 8px 0 12px; font-size: 12px; }
+.flow b { padding: 1px 6px; border-radius: 4px; color: #fff; }
+footer { color: var(--mute); font-size: 11px; margin-top: 24px; border-top: 1px solid var(--soft); padding-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CoSAI Risk Map · Risk and Control Explorer</h1>
+  <input id="q" type="search" placeholder="Search all (press /)" autocomplete="off">
+  <button id="back" title="Back (Backspace)" disabled>← Back</button>
+  <button id="reset" title="Overview (Esc)">Overview</button>
+  <div id="crumb"></div>
+</header>
+<div id="stage"><div id="inner"><svg id="wires"></svg><div id="cols"></div></div></div>
+<aside id="panel"></aside>
+<script>
+const D = /*DATA*/null;
+const TYPES = ['I', 'R', 'C', 'K', 'O'];
+const NAME = {I: 'Impacted', R: 'Risks', C: 'Controls', K: 'Components', O: 'Responsible'};
+const ONE = {I: 'Persona', R: 'Risk', C: 'Control', K: 'Component', O: 'Persona'};
+const VERB = {I: 'impacted by', R: 'mitigated by', C: 'applied at', K: 'controls owned by'};
+const PAIRS = [['I', 'R', 'IR'], ['R', 'C', 'RC'], ['C', 'K', 'CK'], ['C', 'O', 'CO']];
+const N = D.nodes;
+const T = id => id[0];
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+const twin = id => (T(id) === 'I' ? 'O' : 'I') + id.slice(1);
+const ALLR = Object.keys(N).filter(k => N[k].ur);
+const ALLK = Object.keys(N).filter(k => N[k].uk === 'all');
+
+// adjacency: adj[id][otherType] = Set
+const adj = {};
+for (const es of Object.values(D.edges)) for (const [a, b] of es) {
+  ((adj[a] ??= {})[T(b)] ??= new Set()).add(b);
+  ((adj[b] ??= {})[T(a)] ??= new Set()).add(a);
+}
+const nb = (id, t) => adj[id]?.[t] ?? new Set();
+const U = (ids, t) => { const s = new Set(); for (const i of ids) for (const j of nb(i, t)) s.add(j); return s; };
+
+// What is connected to a selected item, by column: 's' direct link, 'd' reached through controls.
+function connected(id) {
+  const m = new Map(), put = (set, v) => { for (const x of set) if (!m.has(x)) m.set(x, v); };
+  m.set(id, 'self');
+  const t = T(id);
+  if (t === 'I') {
+    const R = nb(id, 'R'), C = U(R, 'C');
+    put(R, 's'); put(C, 'd'); put(U(C, 'K'), 'd'); put(U(C, 'O'), 'd');
+  } else if (t === 'R') {
+    const C = nb(id, 'C');
+    put(nb(id, 'I'), 's'); put(C, 's'); put(U(C, 'K'), 'd'); put(U(C, 'O'), 'd');
+  } else if (t === 'C') {
+    const R = nb(id, 'R');
+    put(R, 's'); put(nb(id, 'K'), 's'); put(nb(id, 'O'), 's'); put(U(R, 'I'), 'd');
+  } else if (t === 'K' || t === 'O') {
+    const C = nb(id, 'C'), R = U(C, 'R');
+    put(C, 's'); put(R, 'd'); put(U(R, 'I'), 'd');
+    put(U(C, t === 'K' ? 'O' : 'K'), 'd');
+  }
+  return m;
+}
+
+// ---------------------------------------------------------------- state
+const S = {sel: null, open: new Set(TYPES.flatMap(t => D.groups[t].filter(g => g.open).map(g => g.id))), q: '', hist: [], hover: null};
+
+function select(id, push = true) {
+  if (push && S.sel && S.sel !== id) S.hist.push(S.sel);
+  if (!id) S.hist = [];
+  S.sel = id; S.q = ''; $('#q').value = '';
+  render();
+  $('#stage').scrollTo({top: 0});
+}
+function back() { const id = S.hist.pop(); select(id ?? null, false); }
+
+// ---------------------------------------------------------------- columns
+function tags(id) {
+  const n = N[id], out = [];
+  if (n.ur) out.push('<span class="tag" title="Mitigates every risk">all risks</span>');
+  if (n.uk === 'all') out.push('<span class="tag" title="Applies to every component">all comp.</span>');
+  if (n.uk === 'none') out.push('<span class="tag" title="Applies to no component (organizational)">no comp.</span>');
+  if (n.dep) out.push('<span class="tag">legacy</span>');
+  return out.join('');
+}
+function itemHTML(id, cls) {
+  const n = N[id];
+  const none = (n.t === 'K' && !nb(id, 'C').size) || (n.t === 'I' && !nb(id, 'R').size) || (n.t === 'O' && !nb(id, 'C').size) ? ' none' : '';
+  return `<div class="it ${cls}${none}" data-id="${id}" title="${esc(n.n + (n.tip ? ' — ' + n.tip : ''))}"><span class="nm">${esc(n.n)}</span>${tags(id)}</div>`;
+}
+
+function match(id) {
+  const n = N[id], q = S.q.toLowerCase();
+  return (n.n + ' ' + (n.code || '') + ' ' + (n.tip || '')).toLowerCase().includes(q);
+}
+
+function render() {
+  const vis = S.sel ? connected(S.sel) : null;
+  const cols = $('#cols');
+  cols.className = vis ? 'focus' : '';
+  let h = '';
+  for (const t of TYPES) {
+    const total = D.groups[t].reduce((n, g) => n + g.items.length, 0);
+    let shown = 0, body = '';
+    for (const g of D.groups[t]) {
+      let items, open;
+      if (vis) { items = g.items.filter(i => vis.has(i)); open = true;
+        const rank = i => ({self: 0, s: 1, d: 2})[vis.get(i)];
+        items.sort((a, b) => rank(a) - rank(b)); }
+      else if (S.q) { items = g.items.filter(match); open = true; }
+      else { items = g.items; open = S.open.has(g.id); }
+      if (!items.length && (vis || S.q)) continue;
+      shown += items.length;
+      const ct = vis || S.q ? `${items.length} of ${g.items.length}` : g.items.length;
+      body += `<div class="grp" data-g="${g.id}"><div class="gh"><span class="tw">${open ? '▾' : '▸'}</span><span class="tt">${esc(g.title)}</span><span class="ct">${ct}</span></div>`;
+      if (open) body += `<div class="items">${items.map(i => itemHTML(i, vis ? vis.get(i) : (S.q ? 'hit' : ''))).join('')}</div>`;
+      body += '</div>';
+    }
+    const ng = D.groups[t].length;
+    const unit = t === 'I' || t === 'O' ? ' personas' : '';
+    const sub = vis || S.q ? `${shown} of ${total}${unit}` : ng > 1 ? `${total} in ${ng} groups` : `${total}${unit}`;
+    h += `<div class="col" data-t="${t}"><div class="colhead"><h2>${NAME[t]}</h2><div class="sub">${sub}</div>${VERB[t] ? `<div class="verb">${VERB[t]} →</div>` : ''}</div>${body || '<div class="note">Nothing connected.</div>'}</div>`;
+  }
+  cols.innerHTML = h;
+  $('#back').disabled = !S.hist.length;
+  $('#crumb').innerHTML = S.sel ? `${ONE[T(S.sel)]}: <b>${esc(N[S.sel].n)}</b> — strong rows link directly; faded rows are reached through controls` : '';
+  panel();
+  wires();
+}
+
+// ---------------------------------------------------------------- wires
+function anchor(el, inner, side) {
+  const r = el.getBoundingClientRect();
+  return {x: (side === 'r' ? r.right : r.left) - inner.left, y: r.top + Math.min(r.height, 28) / 2 - inner.top};
+}
+function curve(a, b) {
+  const dx = Math.max(24, (b.x - a.x) / 2);
+  return `M${a.x},${a.y} C${a.x + dx},${a.y} ${b.x - dx},${b.y} ${b.x},${b.y}`;
+}
+
+function wires() {
+  const svg = $('#wires'), innerEl = $('#inner'), inner = innerEl.getBoundingClientRect();
+  svg.setAttribute('width', innerEl.scrollWidth); svg.setAttribute('height', innerEl.scrollHeight);
+  const els = {}, gEl = {};
+  document.querySelectorAll('.it').forEach(e => els[e.dataset.id] = e);
+  document.querySelectorAll('.grp').forEach(e => gEl[e.dataset.g] = e.querySelector('.gh'));
+  let out = '';
+  if (S.sel) {
+    for (const [, , k] of PAIRS) for (const [a, b] of D.edges[k]) {
+      if (!els[a] || !els[b]) continue;
+      const hot = [a, b].includes(S.sel) || [a, b].includes(S.hover);
+      out += `<path d="${curve(anchor(els[a], inner, 'r'), anchor(els[b], inner, 'l'))}" stroke="${hot ? 'var(--hot)' : 'var(--wire)'}" stroke-width="${hot ? 1.6 : 1}" opacity="${hot ? .9 : .45}"${k === 'CO' ? ' stroke-dasharray="4 3"' : ''}/>`;
+    }
+  } else if (!S.q) {
+    // overview: one ribbon per pair of visible anchors (an open group's items, else the group),
+    // as wide as the number of item links between them
+    const at = id => els[id] ? id : N[id].g;
+    const el = a => els[a] ?? gEl[a];
+    for (const [, , k] of PAIRS) {
+      const cnt = {};
+      for (const [a, b] of D.edges[k]) { const key = at(a) + '|' + at(b); cnt[key] = (cnt[key] || 0) + 1; }
+      for (const [key, n] of Object.entries(cnt)) {
+        const [ea, eb] = key.split('|');
+        if (!el(ea) || !el(eb)) continue;
+        const ga = N[ea]?.g ?? ea, gb = N[eb]?.g ?? eb;
+        const hot = S.hover && [ea, eb, ga, gb].includes(S.hover);
+        out += `<path d="${curve(anchor(el(ea), inner, 'r'), anchor(el(eb), inner, 'l'))}" stroke="${hot ? 'var(--hot)' : 'var(--wire)'}" stroke-width="${(1 + 1.2 * Math.sqrt(n)).toFixed(1)}" opacity="${hot ? .7 : S.hover ? .06 : .22}" stroke-linecap="round"${k === 'CO' ? ' stroke-dasharray="6 4"' : ''}><title>${n} links</title></path>`;
+      }
+    }
+  }
+  svg.innerHTML = out;
+}
+
+// ---------------------------------------------------------------- detail panel
+function chip(id) {
+  const n = N[id]; if (!n) return `<span class="chip">${esc(id)}</span>`;
+  return `<a class="chip t-${n.t}" data-id="${id}" title="${esc(n.tip || '')}">${esc(n.n)}</a>`;
+}
+const sortIds = ids => [...ids].sort((a, b) => N[a].n.localeCompare(N[b].n));
+function chips(title, ids, opt = {}) {
+  ids = sortIds(ids);
+  if (!ids.length) return opt.empty ? `<h4>${title}</h4><p class="note">${opt.empty}</p>` : '';
+  return `<h4>${title} <span class="note">${ids.length}</span></h4><div class="chips">${ids.map(chip).join('')}</div>`;
+}
+const meta = rows => `<dl class="meta">${rows.filter(r => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+const list = xs => esc(xs.join(', '));
+const maps = m => m.map(f => [esc(f.fw), f.v.map(v => v.u ? `<a href="${esc(v.u)}" target="_blank" rel="noopener"><code>${esc(v.t)}</code></a>` : `<code>${esc(v.t)}</code>`).join(' ')]);
+const xrefs = n => n.xrefs?.length ? `<h4>References</h4><ul>${n.xrefs.map(r => `<li>${r.u ? `<a href="${esc(r.u)}" target="_blank" rel="noopener">${esc(r.t)}</a>` : esc(r.t)}${r.k ? ` <span class="note">${esc(r.k)}</span>` : ''}</li>`).join('')}</ul>` : '';
+const facets = n => meta([['Category', esc(n.cat)], ['Lifecycle', list(n.life)], ['Impact', list(n.impact)], ['Actor access', list(n.actor)], ...maps(n.map)]);
+const of = (id, t) => [...connected(id)].filter(([k, v]) => T(k) === t && v !== 'self').map(([k]) => k);
+
+function panel() {
+  const p = $('#panel');
+  const id = S.sel;
+  if (!id) { p.innerHTML = intro(); return; }
+  const n = N[id], t = n.t;
+  let h = `<div class="kind" style="color:var(--${t})">${ONE[t]} · <code>${esc(n.code)}</code></div><h3>${esc(n.n)} ${tags(id)}</h3>`;
+  if (t === 'I' || t === 'O') {
+    const I = 'I' + id.slice(1), O = 'O' + id.slice(1);
+    h += n.desc + meta(maps(n.map));
+    h += chips('Impacted by risks', nb(I, 'R'), {empty: 'No risk names this persona.'});
+    h += chips('Responsible for controls', nb(O, 'C'), {empty: 'No control names this persona.'});
+    if (n.resp.length) h += `<h4>Responsibilities</h4><ul>${n.resp.map(x => `<li>${x}</li>`).join('')}</ul>`;
+    if (n.ask.length) h += `<details><summary class="note">Is this you? (identification questions)</summary><ul>${n.ask.map(x => `<li>${x}</li>`).join('')}</ul></details>`;
+    h += `<p class="note">Showing the ${t === 'I' ? 'impacted' : 'responsible'} side. <a class="xref" data-id="${twin(id)}">Switch to ${t === 'I' ? 'responsible' : 'impacted'}</a>.</p>`;
+  } else if (t === 'R') {
+    h += n.short + facets(n);
+    h += chips('Impacts personas', nb(id, 'I'));
+    h += chips('Mitigated by controls', nb(id, 'C'), {empty: 'No control names this risk.'});
+    h += chips('Also mitigated by (controls for every risk)', ALLR);
+    h += chips('Components those controls apply at', of(id, 'K'));
+    h += chips('Personas responsible for those controls', of(id, 'O'));
+    if (n.ex) h += `<h4>Examples</h4>${n.ex}`;
+    if (n.long) h += `<details><summary class="note">Full description</summary>${n.long}</details>`;
+    h += xrefs(n);
+  } else if (t === 'C') {
+    h += n.desc + facets(n);
+    h += n.ur ? `<h4>Mitigates</h4><p>Every risk.</p>` : chips('Mitigates risks', nb(id, 'R'), {empty: 'Names no risk.'});
+    h += n.uk === 'all' ? `<h4>Applied at</h4><p>Every component.</p>` : n.uk === 'none' ? `<h4>Applied at</h4><p>No component: an organizational control.</p>` : chips('Applied at components', nb(id, 'K'));
+    h += chips('Personas responsible', nb(id, 'O'));
+    h += chips('Personas impacted by its risks', of(id, 'I'));
+    h += xrefs(n);
+  } else if (t === 'K') {
+    h += meta([['Category', esc(n.cat)]]) + n.desc;
+    h += chips('Receives from', n.from);
+    h += chips('Feeds into', n.to);
+    h += chips('Controls applied here', nb(id, 'C'), {empty: 'No control names this component.'});
+    h += chips('Also applied here (controls for every component)', ALLK);
+    h += chips('Risks those controls mitigate', of(id, 'R'));
+    h += chips('Personas responsible for those controls', of(id, 'O'));
+  }
+  p.innerHTML = h;
+  p.scrollTop = 0;
+}
+
+function intro() {
+  const c = t => Object.values(N).filter(n => n.t === t).length;
+  const e = k => D.edges[k].length;
+  const m = D.meta;
+  return `<h3>How to read this</h3>
+  <div class="flow"><b style="background:var(--I)">Personas</b> are impacted by <b style="background:var(--R)">Risks</b> mitigated by <b style="background:var(--C)">Controls</b> applied at <b style="background:var(--K)">Components</b>; controls are owned by <b style="background:var(--O)">Personas</b></div>
+  <p>Personas appear twice. On the left, the people a risk impacts; on the right, the people responsible for a control. The control-to-persona links pass behind the Components column and are dashed.</p>
+  <p>The overview draws one ribbon per pair of groups, as wide as the number of links between them; opening a group splits its ribbons per item. Click a group to open it, and an item to focus on it.</p>
+  <p>Focusing keeps only what connects to the item. Strong rows link to it directly. Faded rows are reached through controls: for a risk, the components are those its controls apply at. The Risk Map itself links components only to controls, never to risks.</p>
+  <p class="note">Tags: <span class="tag">all risks</span> control mitigates every risk (not drawn) · <span class="tag">all comp.</span> applies at every component (not drawn) · <span class="tag">no comp.</span> organizational control. <i>Italic</i> rows have no links.</p>
+  <h4>In this build</h4>
+  <p>${c('R')} risks, ${c('C')} controls, ${c('K')} components, ${c('I')} personas. Links: ${e('IR')} persona–risk, ${e('RC')} risk–control, ${e('CK')} control–component, ${e('CO')} control–persona.</p>
+  <p class="note">Keys: <code>/</code> search, <code>Esc</code> overview, <code>Backspace</code> back.</p>
+  <footer>Built from <code>risk-map/yaml/</code>${m.commit ? ` at <code>${esc(m.commit)}</code> (${esc(m.date)})` : ''}.</footer>`;
+}
+
+// ---------------------------------------------------------------- events
+document.addEventListener('click', e => {
+  const it = e.target.closest('[data-id]');
+  if (it) { e.preventDefault(); select(it.dataset.id); return; }
+  const gh = e.target.closest('.gh');
+  if (gh && !S.sel && !S.q) {
+    const g = gh.parentElement.dataset.g;
+    S.open.has(g) ? S.open.delete(g) : S.open.add(g);
+    render(); return;
+  }
+  if (e.target.closest('#stage') && !e.target.closest('.grp') && S.sel) select(null);
+});
+$('#cols').addEventListener('mouseover', e => {
+  const it = e.target.closest('.it'), gh = e.target.closest('.grp');
+  const h = S.sel ? it?.dataset.id ?? null : (S.q ? null : it?.dataset.id ?? gh?.dataset.g ?? null);
+  if (h !== S.hover) { S.hover = h; wires(); }
+});
+$('#cols').addEventListener('mouseleave', () => { S.hover = null; wires(); });
+$('#q').addEventListener('input', e => { S.q = e.target.value.trim(); if (S.q) { S.sel = null; S.hist = []; } render(); });
+$('#back').onclick = back;
+$('#reset').onclick = () => { S.open = new Set(TYPES.flatMap(t => D.groups[t].filter(g => g.open).map(g => g.id))); select(null); };
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') { if (e.key === 'Escape') { e.target.value = ''; S.q = ''; e.target.blur(); render(); } return; }
+  if (e.key === '/') { e.preventDefault(); $('#q').focus(); }
+  else if (e.key === 'Escape') select(null);
+  else if (e.key === 'Backspace' && S.hist.length) { e.preventDefault(); back(); }
+});
+new ResizeObserver(() => wires()).observe($('#cols'));
+render();
+</script>
+</body>
+</html>
