@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoSAI Risk Map · Shared Responsibility Explorer</title>
+<style>
+:root {
+  --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1f; --mute: #6b6b70; --line: #d9d9de; --soft: #ececef;
+  --R: #c26a11; --C: #2e62b5; --K: #1f8273; --L: #6a43a8;
+  --owned: #5b2f99; --shared: #a888d6; --evaluation: #dccdf0; --na: transparent; --none: #b9b9c0;
+  --draft: #b4372f; --wire: #9a9aa3; --hot: #1d1d1f;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17171a; --panel: #1f1f23; --ink: #ececef; --mute: #9a9aa3; --line: #34343a; --soft: #2a2a2f;
+    --R: #e39444; --C: #6f9be6; --K: #4fb7a6; --L: #a585dc;
+    --owned: #c3a6f0; --shared: #7d5cb3; --evaluation: #45335f; --none: #5d5d64;
+    --draft: #e0675e; --wire: #6b6b72; --hot: #ececef;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg);
+  display: grid; grid-template-rows: auto auto 1fr; grid-template-columns: 1fr 440px; }
+header { grid-column: 1 / -1; display: flex; gap: 14px; align-items: center; padding: 8px 14px;
+  border-bottom: 1px solid var(--line); background: var(--panel); }
+header h1 { font-size: 14px; margin: 0; font-weight: 600; white-space: nowrap; }
+input[type=search] { flex: 0 1 260px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--bg); color: var(--ink); font: inherit; }
+button { font: inherit; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--panel); color: var(--ink); cursor: pointer; }
+button:disabled { opacity: .4; cursor: default; }
+#crumb { color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+#crumb b { color: var(--ink); }
+#bar { grid-column: 1 / -1; display: flex; gap: 22px; align-items: center; padding: 7px 14px; flex-wrap: wrap;
+  border-bottom: 1px solid var(--line); background: var(--panel); font-size: 12px; }
+#bar .lbl { color: var(--mute); text-transform: uppercase; letter-spacing: .06em; font-size: 11px; margin-right: 6px; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; padding: 3px 10px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; } .seg button:last-child { border-radius: 0 6px 6px 0; }
+.seg button.on { background: var(--L); color: #fff; border-color: var(--L); position: relative; }
+#regs { position: relative; }
+#regs summary { list-style: none; cursor: pointer; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; }
+#regs summary::-webkit-details-marker { display: none; }
+#regs[open] summary, #regs.on summary { border-color: var(--L); }
+#regs .menu { position: absolute; z-index: 10; top: calc(100% + 4px); left: 0; min-width: 300px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; padding: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.15); }
+#regs label { display: flex; gap: 8px; align-items: baseline; padding: 4px 6px; border-radius: 4px; cursor: pointer; }
+#regs label:hover { background: var(--soft); }
+#regs label .k { color: var(--mute); font-size: 11px; margin-left: auto; }
+#regs .clear { font-size: 11px; margin: 4px 6px 2px; }
+.key { display: inline-flex; gap: 10px; align-items: center; color: var(--mute); }
+.sw { display: inline-block; width: 11px; height: 11px; border-radius: 2px; vertical-align: -1px; margin-right: 3px; border: 1px solid var(--line); }
+.draftflag { font: 600 10px/1 ui-monospace, monospace; letter-spacing: .05em; padding: 3px 5px; border-radius: 4px; background: var(--draft); color: #fff; vertical-align: 2px; }
+#stage { overflow: auto; position: relative; }
+#inner { position: relative; min-height: 100%; padding: 0 16px 40px; }
+#wires { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+#wires path { fill: none; }
+#cols { position: relative; display: grid; grid-template-columns: minmax(170px, 1fr) minmax(230px, 1.3fr) minmax(170px, 1fr) minmax(170px, .85fr); column-gap: 88px; }
+.colhead { position: sticky; top: 0; z-index: 3; background: var(--bg); padding: 12px 0 8px; }
+.colhead h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--tc); white-space: nowrap; }
+.colhead .sub { color: var(--mute); font-size: 11.5px; }
+.colhead .verb { position: absolute; left: calc(100% + 44px); transform: translateX(-50%); top: 13px; white-space: nowrap;
+  font-size: 11px; color: var(--mute); font-style: italic; }
+.col[data-t=R] { --tc: var(--R); } .col[data-t=C] { --tc: var(--C); } .col[data-t=K] { --tc: var(--K); } .col[data-t=L] { --tc: var(--L); }
+.grp { position: relative; z-index: 1; margin: 0 0 10px; border: 1px solid var(--line); border-left: 4px solid var(--tc);
+  border-radius: 6px; background: var(--panel); }
+.gh { padding: 6px 8px; cursor: pointer; display: flex; gap: 6px; align-items: baseline; user-select: none; }
+.gh .tt { flex: 1; font-weight: 600; font-size: 12px; }
+.gh .ct { color: var(--mute); font-size: 11px; white-space: nowrap; }
+.gh .tw { color: var(--mute); width: 10px; }
+.focus .gh { cursor: default; }
+.focus .gh .tw { display: none; }
+.items { border-top: 1px solid var(--soft); padding: 3px 0; }
+.it { display: flex; gap: 6px; align-items: center; padding: 2px 8px; cursor: pointer; font-size: 12px; }
+.it:hover { background: var(--soft); }
+.it .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.it.d { opacity: .55; }
+.it.self { background: var(--tc); color: #fff; opacity: 1; }
+.it.self .tag { color: #fff; border-color: #fff; }
+.it.hit .nm { text-decoration: underline; text-decoration-color: var(--tc); text-decoration-thickness: 2px; }
+.it.none .nm { color: var(--mute); font-style: italic; }
+.col[data-t=L] .it { padding: 6px 8px; font-size: 12.5px; }
+.tag { font: 600 8.5px/1 ui-monospace, monospace; padding: 2px 3px; border-radius: 3px; border: 1px solid var(--mute);
+  color: var(--mute); white-space: nowrap; text-transform: uppercase; }
+.tag.reg { border-color: var(--L); color: var(--L); }
+.tag.reg.dr { border-style: dashed; }
+.share { font: 600 9.5px/1 ui-monospace, monospace; padding: 3px 5px; border-radius: 3px; white-space: nowrap; text-transform: uppercase; }
+.share.owned { background: var(--owned); color: #fff; } .share.shared { background: var(--shared); color: #fff; }
+.share.evaluation { background: var(--evaluation); color: var(--ink); } .share.na { border: 1px dashed var(--mute); color: var(--mute); }
+.strip { display: inline-flex; gap: 1px; flex: none; }
+.strip i { display: block; width: 7px; height: 10px; border-radius: 1px; border: 1px solid var(--line); }
+.strip i.on { border-color: transparent; background: var(--none); }
+.strip i.owned { background: var(--owned); } .strip i.shared { background: var(--shared); }
+.strip i.evaluation { background: var(--evaluation); border-color: var(--shared); } .strip i.na { background: transparent; border: 1px dashed var(--mute); }
+aside { grid-row: 3; grid-column: 2; overflow: auto; border-left: 1px solid var(--line); background: var(--panel); padding: 14px 18px 40px; }
+aside h3 { margin: 0 0 4px; font-size: 16px; }
+aside h4 { margin: 16px 0 5px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--mute); }
+aside p { margin: 4px 0; }
+aside ul, aside ol { margin: 4px 0; padding-left: 18px; }
+aside code { font-family: ui-monospace, monospace; font-size: 11.5px; }
+aside a { color: var(--C); }
+aside hr { border: 0; border-top: 1px solid var(--soft); margin: 16px 0; }
+a.xref { cursor: pointer; text-decoration: underline dotted; }
+.kind { font-size: 11px; color: var(--mute); text-transform: uppercase; letter-spacing: .06em; }
+.kind code { text-transform: none; letter-spacing: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { display: inline-flex; gap: 4px; align-items: baseline; padding: 2px 7px; border-radius: 10px; font-size: 11.5px;
+  border: 1px solid var(--line); cursor: pointer; text-decoration: none; color: var(--ink); background: var(--bg); }
+.chip:hover { border-color: var(--ink); }
+.chip.dr { border-style: dashed; border-color: var(--mute); }
+.chip.t-R { border-left: 3px solid var(--R); } .chip.t-C { border-left: 3px solid var(--C); }
+.chip.t-K { border-left: 3px solid var(--K); } .chip.t-L { border-left: 3px solid var(--L); }
+.meta { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; font-size: 12px; margin: 6px 0; }
+.meta dt { color: var(--mute); }
+.meta dd { margin: 0; }
+table.resp { border-collapse: collapse; font-size: 12px; width: 100%; margin: 4px 0; }
+table.resp th, table.resp td { padding: 3px 4px; border-bottom: 1px solid var(--soft); text-align: left; vertical-align: top; }
+table.resp th { color: var(--mute); font-weight: 500; font-size: 11px; }
+table.resp th.on, table.resp td.on { background: var(--soft); }
+.obl { border-top: 1px solid var(--soft); padding: 5px 0; }
+.cl { font: 600 11.5px ui-monospace, monospace; }
+.cl.dr { border-bottom: 1px dashed var(--draft); }
+.note { color: var(--mute); font-size: 12px; }
+.flow { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 8px 0 12px; font-size: 12px; }
+.flow b { padding: 1px 6px; border-radius: 4px; color: #fff; }
+footer { color: var(--mute); font-size: 11px; margin-top: 24px; border-top: 1px solid var(--soft); padding-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CoSAI Risk Map · Shared Responsibility Explorer</h1>
+  <input id="q" type="search" placeholder="Search all (press /)" autocomplete="off">
+  <button id="back" title="Back (Backspace)" disabled>← Back</button>
+  <button id="reset" title="Overview (Esc)">Overview</button>
+  <div id="crumb"></div>
+</header>
+<div id="bar">
+  <span><span class="lbl">Deployment mode</span><span class="seg" id="modes"></span></span>
+  <details id="regs"><summary></summary><div class="menu"></div></details>
+  <span class="key" id="key"></span>
+</div>
+<div id="stage"><div id="inner"><svg id="wires"></svg><div id="cols"></div></div></div>
+<aside id="panel"></aside>
+<script>
+const D = /*DATA*/null;
+const TYPES = ['R', 'C', 'K', 'L'];
+const NAME = {R: 'Risks', C: 'Controls', K: 'Components', L: 'SRF layers'};
+const ONE = {R: 'Risk', C: 'Control', K: 'Component', L: 'SRF layer'};
+const VERB = {R: 'mitigated by', C: 'applied at', K: 'controls owned in'};
+const PAIRS = [['R', 'C', 'RC'], ['C', 'K', 'CK'], ['C', 'L', 'CL']];
+const SHORT = {owned: 'Customer', shared: 'Shared', evaluation: 'Eval', na: 'N/A'};
+const N = D.nodes, SRF = D.srf, MODES = SRF.modes, LAYERS = SRF.layers;
+const LIDS = LAYERS.map(l => 'L:' + l);
+const T = id => id[0];
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+const ALLR = Object.keys(N).filter(k => N[k].ur);
+const ALLK = Object.keys(N).filter(k => N[k].uk === 'all');
+const REG = Object.fromEntries(D.regimes.map(r => [r.id, r]));
+
+// adjacency: adj[id][otherType] = Set; via[control|layer] = personas that put the control in the layer
+const adj = {}, via = {};
+for (const es of Object.values(D.edges)) for (const [a, b, v] of es) {
+  ((adj[a] ??= {})[T(b)] ??= new Set()).add(b);
+  ((adj[b] ??= {})[T(a)] ??= new Set()).add(a);
+  if (v) via[a + '|' + b] = v;
+}
+const nb = (id, t) => adj[id]?.[t] ?? new Set();
+const U = (ids, t) => { const s = new Set(); for (const i of ids) for (const j of nb(i, t)) s.add(j); return s; };
+const inLayerOrder = ids => { const s = new Set(ids); return LIDS.filter(l => s.has(l)); };
+
+// regime -> control: asks[control] = [{r, clause, title, src}], src 'rm' (Risk Map) or 'draft'
+const asks = {};
+for (const r of D.regimes) for (const o of r.obl) for (const [c, src] of o.links)
+  (asks[c] ??= []).push({r: r.id, clause: o.clause, title: o.title, src});
+
+// ---------------------------------------------------------------- state
+const S = {sel: null, open: new Set(['gL']), q: '', hist: [], hover: null, mode: null, reg: new Set()};
+const modeOf = id => MODES.find(m => m.id === id);
+const share = l => S.mode ? modeOf(S.mode).customer[l.slice(2)] : null;
+const required = () => new Set(Object.keys(asks).filter(c => asks[c].some(a => S.reg.has(a.r))));
+
+function connected(id) {
+  const m = new Map(), put = (set, v) => { for (const x of set) if (!m.has(x)) m.set(x, v); };
+  m.set(id, 'self');
+  const t = T(id);
+  if (t === 'R') { const C = nb(id, 'C'); put(C, 's'); put(U(C, 'K'), 'd'); put(U(C, 'L'), 'd'); }
+  else if (t === 'C') { put(nb(id, 'R'), 's'); put(nb(id, 'K'), 's'); put(nb(id, 'L'), 's'); }
+  else { const C = nb(id, 'C'); put(C, 's'); put(U(C, 'R'), 'd'); put(U(C, t === 'K' ? 'L' : 'K'), 'd'); }
+  return m;
+}
+// Regimes on, nothing selected: the controls they ask for, and what those reach.
+function regimeView() {
+  const C = required(), m = new Map();
+  for (const c of C) m.set(c, 's');
+  for (const t of ['R', 'K', 'L']) for (const x of U(C, t)) m.set(x, 'd');
+  return m;
+}
+
+function select(id, push = true) {
+  if (push && S.sel && S.sel !== id) S.hist.push(S.sel);
+  if (!id) S.hist = [];
+  S.sel = id; S.q = ''; $('#q').value = '';
+  render();
+  $('#stage').scrollTo({top: 0});
+}
+function back() { const id = S.hist.pop(); select(id ?? null, false); }
+
+// ---------------------------------------------------------------- columns
+function strip(id) {
+  const ls = nb(id, 'L');
+  const tip = LIDS.map(l => `${N[l].n}: ${ls.has(l) ? (S.mode ? SRF.shares[share(l)].title : 'yes') : '—'}`).join('\n');
+  return `<span class="strip" title="${esc(tip)}">${LIDS.map(l => `<i class="${ls.has(l) ? 'on ' + (share(l) || '') : ''}"></i>`).join('')}</span>`;
+}
+function tags(id) {
+  const n = N[id], out = [];
+  if (n.ur) out.push('<span class="tag" title="Mitigates every risk">all risks</span>');
+  if (n.uk === 'all') out.push('<span class="tag" title="Applies to every component">all comp.</span>');
+  if (n.uk === 'none') out.push('<span class="tag" title="Applies to no component (organizational)">no comp.</span>');
+  if (n.t === 'C' && S.reg.size) {
+    const by = {};
+    for (const a of asks[id] || []) if (S.reg.has(a.r)) by[a.r] = by[a.r] === 'rm' || a.src === 'rm' ? 'rm' : 'draft';
+    for (const [r, src] of Object.entries(by))
+      out.push(`<span class="tag reg${src === 'draft' ? ' dr' : ''}" title="${esc(REG[r].name)} (${src === 'draft' ? 'draft mapping' : 'Risk Map mapping'})">${esc(REG[r].short)}</span>`);
+  }
+  return out.join('');
+}
+function itemHTML(id, cls) {
+  const n = N[id];
+  const none = n.t === 'K' && !nb(id, 'C').size ? ' none' : '';
+  let tail = tags(id);
+  if (n.t === 'C') tail += strip(id);
+  if (n.t === 'L' && S.mode) { const s = share(id); tail += `<span class="share ${s}" title="${esc(SRF.shares[s].text)}">${SHORT[s]}</span>`; }
+  return `<div class="it ${cls}${none}" data-id="${id}" title="${esc(n.n + (n.tip ? ' — ' + n.tip : ''))}"><span class="nm">${esc(n.n)}</span>${tail}</div>`;
+}
+function match(id) {
+  const n = N[id], q = S.q.toLowerCase();
+  return (n.n + ' ' + (n.code || '') + ' ' + (n.tip || '')).toLowerCase().includes(q);
+}
+
+function render() {
+  const vis = S.sel ? connected(S.sel) : S.reg.size && !S.q ? regimeView() : null;
+  const cols = $('#cols');
+  cols.className = vis ? 'focus' : '';
+  let h = '';
+  for (const t of TYPES) {
+    const total = D.groups[t].reduce((n, g) => n + g.items.length, 0);
+    let shown = 0, body = '';
+    for (const g of D.groups[t]) {
+      let items, open;
+      if (vis) { items = g.items.filter(i => vis.has(i)); open = true;
+        const rank = i => ({self: 0, s: 1, d: 2})[vis.get(i)];
+        if (t !== 'L') items.sort((a, b) => rank(a) - rank(b)); }
+      else if (S.q) { items = g.items.filter(match); open = true; }
+      else { items = g.items; open = S.open.has(g.id); }
+      if (!items.length && (vis || S.q)) continue;
+      shown += items.length;
+      const ct = vis || S.q ? `${items.length} of ${g.items.length}` : g.items.length;
+      body += `<div class="grp" data-g="${g.id}"><div class="gh"><span class="tw">${open ? '▾' : '▸'}</span><span class="tt">${esc(g.title)}</span><span class="ct">${ct}</span></div>`;
+      if (open) body += `<div class="items">${items.map(i => itemHTML(i, vis ? vis.get(i) : (S.q ? 'hit' : ''))).join('')}</div>`;
+      body += '</div>';
+    }
+    const ng = D.groups[t].length;
+    const sub = vis || S.q ? `${shown} of ${total}` : ng > 1 ? `${total} in ${ng} groups` : `${total}`;
+    h += `<div class="col" data-t="${t}"><div class="colhead"><h2>${NAME[t]}</h2><div class="sub">${sub}</div>${VERB[t] ? `<div class="verb">${VERB[t]} →</div>` : ''}</div>${body || '<div class="note">Nothing connected.</div>'}</div>`;
+  }
+  cols.innerHTML = h;
+  $('#back').disabled = !S.hist.length;
+  const regNames = [...S.reg].map(r => REG[r].name).join(', ');
+  $('#crumb').innerHTML = S.sel ? `${ONE[T(S.sel)]}: <b>${esc(N[S.sel].n)}</b> — strong rows link directly; faded rows are reached through controls`
+    : S.reg.size ? `Regimes: <b>${esc(regNames)}</b> — ${required().size} controls asked for, and what they reach` : '';
+  bar();
+  panel();
+  wires();
+}
+
+function bar() {
+  $('#modes').innerHTML = `<button data-mode="" class="${S.mode ? '' : 'on'}">Any</button>` +
+    MODES.map(m => `<button data-mode="${m.id}" class="${S.mode === m.id ? 'on' : ''}" title="${esc(m.subtitle + ': ' + m.definition)}">${esc(m.title)}</button>`).join('');
+  $('#regs').classList.toggle('on', S.reg.size > 0);
+  $('#regs summary').innerHTML = `<span class="lbl">Regimes</span>${S.reg.size ? esc([...S.reg].map(r => REG[r].name).join(', ')) : 'none'} ▾ <span class="draftflag">DRAFT</span>`;
+  $('#key').innerHTML = S.mode
+    ? 'Customer share: ' + ['owned', 'shared', 'evaluation', 'na'].map(s => `<span><span class="sw" style="background:var(--${s})${s === 'na' ? ';border-style:dashed;border-color:var(--mute)' : ''}"></span>${esc(SRF.shares[s].title)}</span>`).join(' ')
+    : '<span class="note">Pick a mode to see the customer\'s share of each layer.</span>';
+}
+function regMenu() {
+  $('#regs .menu').innerHTML = D.regimes.map(r => {
+    const n = new Set(r.obl.flatMap(o => o.links.map(l => l[0]))).size;
+    return `<label><input type="checkbox" value="${r.id}" ${S.reg.has(r.id) ? 'checked' : ''}> ${esc(r.name)} <span class="k">${esc(r.kind)} · ${n} controls</span></label>`;
+  }).join('') + '<button class="clear">Clear</button>';
+}
+
+// ---------------------------------------------------------------- wires
+function anchor(el, inner, side) {
+  const r = el.getBoundingClientRect();
+  return {x: (side === 'r' ? r.right : r.left) - inner.left, y: r.top + Math.min(r.height, 28) / 2 - inner.top};
+}
+function curve(a, b) {
+  const dx = Math.max(24, (b.x - a.x) / 2);
+  return `M${a.x},${a.y} C${a.x + dx},${a.y} ${b.x - dx},${b.y} ${b.x},${b.y}`;
+}
+function wires() {
+  const svg = $('#wires'), innerEl = $('#inner'), inner = innerEl.getBoundingClientRect();
+  svg.setAttribute('width', innerEl.scrollWidth); svg.setAttribute('height', innerEl.scrollHeight);
+  const els = {}, gEl = {};
+  document.querySelectorAll('.it').forEach(e => els[e.dataset.id] = e);
+  document.querySelectorAll('.grp').forEach(e => gEl[e.dataset.g] = e.querySelector('.gh'));
+  let out = '';
+  if ($('#cols').classList.contains('focus')) {
+    for (const [, , k] of PAIRS) for (const [a, b] of D.edges[k]) {
+      if (!els[a] || !els[b]) continue;
+      const hot = [a, b].includes(S.sel) || [a, b].includes(S.hover);
+      out += `<path d="${curve(anchor(els[a], inner, 'r'), anchor(els[b], inner, 'l'))}" stroke="${hot ? 'var(--hot)' : 'var(--wire)'}" stroke-width="${hot ? 1.6 : 1}" opacity="${hot ? .9 : S.hover ? .15 : .4}"${k === 'CL' ? ' stroke-dasharray="4 3"' : ''}/>`;
+    }
+  } else if (!S.q) {
+    // overview: one ribbon per pair of visible anchors (an open group's items, else the group)
+    const at = id => els[id] ? id : N[id].g;
+    const el = a => els[a] ?? gEl[a];
+    for (const [, , k] of PAIRS) {
+      const cnt = {};
+      for (const [a, b] of D.edges[k]) { const key = at(a) + '|' + at(b); cnt[key] = (cnt[key] || 0) + 1; }
+      for (const [key, n] of Object.entries(cnt)) {
+        const [ea, eb] = key.split('|');
+        if (!el(ea) || !el(eb)) continue;
+        const ga = N[ea]?.g ?? ea, gb = N[eb]?.g ?? eb;
+        const hot = S.hover && [ea, eb, ga, gb].includes(S.hover);
+        out += `<path d="${curve(anchor(el(ea), inner, 'r'), anchor(el(eb), inner, 'l'))}" stroke="${hot ? 'var(--hot)' : 'var(--wire)'}" stroke-width="${(1 + 1.2 * Math.sqrt(n)).toFixed(1)}" opacity="${hot ? .7 : S.hover ? .06 : .22}" stroke-linecap="round"${k === 'CL' ? ' stroke-dasharray="6 4"' : ''}><title>${n} links</title></path>`;
+      }
+    }
+  }
+  svg.innerHTML = out;
+}
+
+// ---------------------------------------------------------------- detail panel
+function chip(id, dr = false) {
+  const n = N[id]; if (!n) return `<span class="chip">${esc(id)}</span>`;
+  return `<a class="chip t-${n.t}${dr ? ' dr' : ''}" data-id="${id}" title="${esc((n.tip || '') + (dr ? ' (draft mapping)' : ''))}">${esc(n.n)}</a>`;
+}
+const sortIds = ids => [...ids].sort((a, b) => N[a].n.localeCompare(N[b].n));
+function chips(title, ids, opt = {}) {
+  ids = sortIds(ids);
+  if (!ids.length) return opt.empty ? `<h4>${title}</h4><p class="note">${opt.empty}</p>` : '';
+  return `<h4>${title} <span class="note">${ids.length}</span></h4><div class="chips">${ids.map(i => chip(i)).join('')}</div>`;
+}
+const meta = rows => `<dl class="meta">${rows.filter(r => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+const list = xs => esc(xs.join(', '));
+const maps = m => m.map(f => [esc(f.fw), f.v.map(v => v.u ? `<a href="${esc(v.u)}" target="_blank" rel="noopener"><code>${esc(v.t)}</code></a>` : `<code>${esc(v.t)}</code>`).join(' ')]);
+const xrefs = n => n.xrefs?.length ? `<h4>References</h4><ul>${n.xrefs.map(r => `<li>${r.u ? `<a href="${esc(r.u)}" target="_blank" rel="noopener">${esc(r.t)}</a>` : esc(r.t)}${r.k ? ` <span class="note">${esc(r.k)}</span>` : ''}</li>`).join('')}</ul>` : '';
+const facets = n => meta([['Category', esc(n.cat)], ['Lifecycle', list(n.life)], ['Impact', list(n.impact)], ['Actor access', list(n.actor)], ...maps(n.map)]);
+const of = (id, t) => [...connected(id)].filter(([k, v]) => T(k) === t && v !== 'self').map(([k]) => k);
+const pname = p => SRF.persona[p] || p;
+const shareCell = s => `<span class="share ${s}" title="${esc(SRF.shares[s].text)}">${SHORT[s]}</span>`;
+
+// Layers x deployment modes, customer share in each cell; optional note under each layer name.
+function respTable(layers, sub) {
+  const on = m => S.mode === m.id ? 'on' : '';
+  return `<table class="resp"><tr><th>Layer</th>${MODES.map(m => `<th class="${on(m)}">${esc(m.title)}</th>`).join('')}</tr>` +
+    layers.map(l => `<tr><td><a class="xref" data-id="${l}">${esc(N[l].n)}</a>${sub ? `<div class="note">${sub(l)}</div>` : ''}</td>${MODES.map(m => `<td class="${on(m)}">${shareCell(m.customer[l.slice(2)])}</td>`).join('')}</tr>`).join('') + '</table>';
+}
+// Which regime clauses ask for any of these controls. Dashed underline: draft only.
+function regimesFor(controls, title) {
+  const by = {};
+  for (const c of controls) for (const a of asks[c] || []) ((by[a.r] ??= {})[a.clause] ??= {a, src: []}).src.push(a.src);
+  const ids = D.regimes.map(r => r.id).filter(r => by[r]);
+  if (!ids.length) return '';
+  return `<h4>${title}</h4>` + ids.map(r => `<div class="obl"><b>${esc(REG[r].name)}</b> ${Object.values(by[r]).map(({a, src}) => {
+    const dr = src.every(s => s === 'draft');
+    return `<span class="cl${dr ? ' dr' : ''}" title="${esc(a.title)}${dr ? ' (draft)' : ' (Risk Map mapping)'}">${esc(a.clause)}</span>`;
+  }).join(', ')}</div>`).join('') + '<p class="note">Underlined dashed: draft mapping only.</p>';
+}
+
+function panel() {
+  const p = $('#panel');
+  const id = S.sel;
+  if (!id) { p.innerHTML = intro(); return; }
+  const n = N[id], t = n.t;
+  let h = `<div class="kind" style="color:var(--${t})">${ONE[t]} · <code>${esc(t === 'L' ? 'SRF ' + n.sec : n.code)}</code></div><h3>${esc(n.n)} ${t === 'C' ? tags(id) : ''}</h3>`;
+  if (t === 'R') {
+    h += n.short + facets(n);
+    h += chips('Mitigated by controls', nb(id, 'C'), {empty: 'No control names this risk.'});
+    h += chips('Also mitigated by (controls for every risk)', ALLR);
+    const L = inLayerOrder(of(id, 'L'));
+    if (L.length) h += `<h4>Where those controls are owned (customer share)</h4>` + respTable(L);
+    h += chips('Components those controls apply at', of(id, 'K'));
+    h += regimesFor(nb(id, 'C'), 'Regimes asking for those controls');
+    if (n.ex) h += `<h4>Examples</h4>${n.ex}`;
+    if (n.long) h += `<details><summary class="note">Full description</summary>${n.long}</details>`;
+    h += xrefs(n);
+  } else if (t === 'C') {
+    h += n.desc;
+    const L = inLayerOrder(nb(id, 'L'));
+    h += `<h4>Responsibility (SRF)</h4>`;
+    h += L.length ? respTable(L, l => 'via ' + esc((via[id + '|' + l] || []).map(pname).join(', '))) +
+      `<p class="note">Customer share of each layer by deployment mode (SRF 3.2.1); the provider manages every layer in every mode.</p>`
+      : `<p class="note">No persona on this control maps to an SRF layer.</p>`;
+    h += regimesFor([id], 'Regimes that ask for it');
+    h += facets(n);
+    h += n.ur ? `<h4>Mitigates</h4><p>Every risk.</p>` : chips('Mitigates risks', nb(id, 'R'), {empty: 'Names no risk.'});
+    h += n.uk === 'all' ? `<h4>Applied at</h4><p>Every component.</p>` : n.uk === 'none' ? `<h4>Applied at</h4><p>No component: an organizational control.</p>` : chips('Applied at components', nb(id, 'K'));
+    h += xrefs(n);
+  } else if (t === 'K') {
+    h += meta([['Category', esc(n.cat)]]) + n.desc;
+    h += chips('Controls applied here', nb(id, 'C'), {empty: 'No control names this component.'});
+    h += chips('Also applied here (controls for every component)', ALLK);
+    const L = inLayerOrder(of(id, 'L'));
+    if (L.length) h += `<h4>Where those controls are owned (customer share)</h4>` + respTable(L);
+    h += chips('Risks those controls mitigate', of(id, 'R'));
+    h += chips('Receives from', n.from);
+    h += chips('Feeds into', n.to);
+  } else if (t === 'L') {
+    h += `<p>${esc(n.scope)}</p>`;
+    h += meta([['SRF personas', esc(n.personas.map(pname).join(', '))]]);
+    h += `<h4>Customer share by deployment mode</h4>` + respTable([id]);
+    h += chips('Controls owned here (via those personas)', nb(id, 'C'));
+    h += regimesFor(nb(id, 'C'), 'Regimes asking for those controls');
+    h += chips('Risks those controls mitigate', of(id, 'R'));
+  }
+  p.innerHTML = h;
+  p.scrollTop = 0;
+}
+
+function intro() {
+  const c = t => Object.values(N).filter(n => n.t === t).length;
+  const m = D.meta, src = SRF.source;
+  let h = '';
+  if (S.mode) {
+    const md = modeOf(S.mode);
+    h += `<h3>${esc(md.title)} <span class="note">${esc(md.subtitle)}</span></h3><p>${esc(md.definition)}</p><p class="note">e.g. ${esc(md.examples.join(', '))} (SRF ${esc(md.section)})</p>`;
+    h += respTable(LIDS) + '<hr>';
+  }
+  if (S.reg.size) {
+    h += `<h3>Regimes <span class="draftflag">DRAFT MAPPING</span></h3><p class="note">Solid chips are links the Risk Map records (<code>mappings:</code> in controls.yaml); dashed chips are the unreviewed draft in <code>regimes.yaml</code>.</p>`;
+    for (const r of D.regimes.filter(r => S.reg.has(r.id))) {
+      h += `<h4>${esc(r.name)} <span class="note">${esc(r.kind)}</span></h4><p class="note">${esc(r.title)}${r.url ? ` · <a href="${esc(r.url)}" target="_blank" rel="noopener">source ↗</a>` : ''}</p>${r.note ? `<p class="note">${esc(r.note)}</p>` : ''}`;
+      h += r.obl.map(o => `<div class="obl"><span class="cl">${esc(o.clause)}</span> ${esc(o.title)}<div class="chips" style="margin-top:3px">${o.links.map(([c, s]) => chip(c, s === 'draft')).join('')}</div></div>`).join('');
+    }
+    h += '<hr>';
+  }
+  h += `<h3>How to read this</h3>
+  <div class="flow"><b style="background:var(--R)">Risks</b> mitigated by <b style="background:var(--C)">Controls</b> applied at <b style="background:var(--K)">Components</b>; controls are owned in <b style="background:var(--L)">SRF layers</b></div>
+  <p>A control sits in a layer when one of its Risk Map personas belongs to that layer in the SRF (§3.1). Those links are dashed and pass behind the Components column. The strip on each control marks its five layers, top to bottom.</p>
+  <p><b>Deployment mode</b> colors each layer, and each control's strip, by the customer's share of that layer (SRF §3.2.1). <b>Regimes</b> keeps the controls the chosen regimes ask for and what they reach; the regime mapping is a draft.</p>
+  <p>Click a group to open it and an item to focus on it. Focusing keeps only what connects to the item; faded rows are reached through controls.</p>
+  <p class="note">Tags: <span class="tag">all risks</span> control mitigates every risk · <span class="tag">all comp.</span> every component · <span class="tag">no comp.</span> organizational control · <span class="tag reg dr">regime</span> asked for by a selected regime (dashed: draft only).</p>
+  <h4>In this build</h4>
+  <p>${c('R')} risks, ${c('C')} controls, ${c('K')} components, ${c('L')} SRF layers, ${D.regimes.length} regimes. Links: ${D.edges.RC.length} risk–control, ${D.edges.CK.length} control–component, ${D.edges.CL.length} control–layer.</p>
+  <p class="note">Keys: <code>/</code> search, <code>Esc</code> overview, <code>Backspace</code> back.</p>
+  <footer>Built from <code>risk-map/yaml/</code>${m.commit ? ` at <code>${esc(m.commit)}</code> (${esc(m.date)})` : ''} and <a href="${esc(src.url)}" target="_blank" rel="noopener">${esc(src.title)}</a> at <code>${esc(src.commit.slice(0, 7))}</code>. Regime mappings are a draft.</footer>`;
+  return h;
+}
+
+// ---------------------------------------------------------------- events
+document.addEventListener('click', e => {
+  if (e.target.closest('#regs')) {
+    if (e.target.matches('.clear')) { S.reg.clear(); regMenu(); render(); }
+    return;
+  }
+  $('#regs').open = false;
+  const mb = e.target.closest('[data-mode]');
+  if (mb) { S.mode = mb.dataset.mode || null; render(); return; }
+  const it = e.target.closest('[data-id]');
+  if (it) { e.preventDefault(); select(it.dataset.id); return; }
+  const gh = e.target.closest('.gh');
+  if (gh && !$('#cols').classList.contains('focus') && !S.q) {
+    const g = gh.parentElement.dataset.g;
+    S.open.has(g) ? S.open.delete(g) : S.open.add(g);
+    render(); return;
+  }
+  if (e.target.closest('#stage') && !e.target.closest('.grp') && S.sel) select(null);
+});
+$('#regs .menu').addEventListener('change', e => {
+  const v = e.target.value; e.target.checked ? S.reg.add(v) : S.reg.delete(v);
+  S.sel = null; S.hist = []; render();
+});
+$('#cols').addEventListener('mouseover', e => {
+  const it = e.target.closest('.it'), gh = e.target.closest('.grp');
+  const h = S.q ? null : it?.dataset.id ?? (S.sel ? null : gh?.dataset.g) ?? null;
+  if (h !== S.hover) { S.hover = h; wires(); }
+});
+$('#cols').addEventListener('mouseleave', () => { S.hover = null; wires(); });
+$('#q').addEventListener('input', e => { S.q = e.target.value.trim(); if (S.q) { S.sel = null; S.hist = []; } render(); });
+$('#back').onclick = back;
+$('#reset').onclick = () => { S.open = new Set(['gL']); select(null); };
+document.addEventListener('keydown', e => {
+  if (e.target.type === 'search') { if (e.key === 'Escape') { e.target.value = ''; S.q = ''; e.target.blur(); render(); } return; }
+  if (e.key === '/') { e.preventDefault(); $('#q').focus(); }
+  else if (e.key === 'Escape') { $('#regs').open = false; select(null); }
+  else if (e.key === 'Backspace' && S.hist.length) { e.preventDefault(); back(); }
+});
+regMenu();
+new ResizeObserver(() => wires()).observe($('#cols'));
+render();
+</script>
+</body>
+</html>

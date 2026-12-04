@@ -1,0 +1,84 @@
+# CoSAI AI Shared Responsibility Framework (SRF) v1.0, as data for srf-rm-explorer.html.
+# Transcribed from the published framework; every value cites the section it comes from.
+# Not part of the Risk Map schema: this file is read only by build_srf_rm_explorer.py.
+source:
+  title: AI Shared Responsibility Framework, V1.0
+  repository: https://github.com/cosai-oasis/ws3-ai-risk-governance
+  path: shared-responsibility-framework/CoSAI Shared Responsibility Framework.md
+  commit: 456b709a5ef8c049596b9e1a19d8154da01f8b5c
+  approved: "2026-05-26"
+  url: https://github.com/cosai-oasis/ws3-ai-risk-governance/blob/456b709a5ef8c049596b9e1a19d8154da01f8b5c/shared-responsibility-framework/CoSAI%20Shared%20Responsibility%20Framework.md
+
+# The five layers, top (business) to bottom (model supply chain). Scope text: SRF A.1.1-A.1.5.
+layers:
+  - id: business
+    title: AI Business & Usage
+    section: A.1.1
+    scope: How organizations in regulated industries implement sector-specific AI regulations, compliance frameworks, and industry standards governing AI system deployment.
+  - id: information
+    title: AI Information
+    section: A.1.2
+    scope: How AI capabilities are consumed by end users, including emerging autonomous agent systems.
+  - id: application
+    title: AI Application
+    section: A.1.3
+    scope: Applications and services that integrate AI capabilities, from traditional AI-enhanced applications to full agentic systems.
+  - id: platform
+    title: AI Platform
+    section: A.1.4
+    scope: Platform services that provide AI capabilities through APIs, including model serving, fine-tuning, and inference.
+  - id: model
+    title: AI Model Provider
+    section: A.1.5
+    scope: The development, training, and supply chain of foundational AI models.
+
+# Risk Map persona -> SRF layer(s). SRF 3.1.1-3.1.8, "AI SRF Layer(s)".
+persona_layers:
+  personaAgenticProvider: [application, platform]
+  personaApplicationDeveloper: [application]
+  personaDataProvider: [information]
+  personaEndUser: [business]
+  personaGovernance: [business]
+  personaModelProvider: [model]
+  personaModelServing: [platform]
+  personaPlatformProvider: [platform]
+
+# Deployment (cloud operating) modes, most provider-managed first. SRF 3.2.1 and A.2.
+# customer: the customer's share of each layer in that mode (SRF 3.2.1). The provider row of
+# the matrix is "Provider-managed" in every cell, so it is not repeated here.
+modes:
+  - id: ai-saas
+    title: AI-SaaS
+    subtitle: Managed app
+    section: A.2.1
+    definition: Fully managed AI applications delivered as complete business solutions where the provider manages the entire stack from infrastructure through application delivery.
+    examples: [Google Gemini, OpenAI ChatGPT, Anthropic Claude, Microsoft Copilot, Salesforce Einstein, ServiceNow AI Agents]
+    customer: {business: shared, information: shared, application: shared, platform: shared, model: na}
+  - id: ai-paas
+    title: AI-PaaS
+    subtitle: Managed platform
+    section: A.2.2.1
+    definition: Managed AI platform services that provide infrastructure, tools, and pre-trained models as building blocks for developing custom AI applications.
+    examples: [Azure AI Services, AWS Bedrock, Google Vertex AI, IBM watsonx.ai, Hugging Face Enterprise]
+    customer: {business: owned, information: shared, application: shared, platform: shared, model: evaluation}
+  - id: agent-paas
+    title: Agent-PaaS
+    subtitle: Agentic platform
+    section: A.2.2.2
+    definition: Specialized platforms for building and orchestrating autonomous AI agent systems.
+    examples: [LangChain Enterprise, AutoGPT Platforms, CrewAI Enterprise, Microsoft Semantic Kernel-based platforms]
+    customer: {business: owned, information: shared, application: shared, platform: shared, model: shared}
+  - id: iaas
+    title: IaaS
+    subtitle: Self-managed
+    section: A.2.3
+    definition: Organizations manage AI applications and platforms on cloud infrastructure, with maximum control and responsibility across all layers.
+    examples: [Self-deployed models on Amazon EC2 or SageMaker, Azure Virtual Machines with custom ML frameworks, Google Compute Engine with TensorFlow, Bring-Your-Own-Model (BYOM)]
+    customer: {business: owned, information: owned, application: owned, platform: owned, model: owned}
+
+# SRF 3.2.1 legend.
+shares:
+  owned: {title: Customer-owned, text: Customer has full accountability; provider offers no default controls.}
+  shared: {title: Shared, text: Both parties have defined, complementary obligations.}
+  evaluation: {title: Model evaluation, text: The customer's share is model evaluation (the matrix cell's own words).}
+  na: {title: N/A, text: This layer does not apply in this operating model.}
